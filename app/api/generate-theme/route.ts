@@ -1,60 +1,25 @@
-import { recordAIUsage } from "@/actions/ai-usage";
 import { THEME_GENERATION_TOOLS } from "@/lib/ai/generate-theme/tools";
 import { GENERATE_THEME_SYSTEM } from "@/lib/ai/prompts";
-import { baseProviderOptions, myProvider } from "@/lib/ai/providers";
+import { baseProviderOptions, getProviderWithApiKey, myProvider } from "@/lib/ai/providers";
 import { handleError } from "@/lib/error-response";
-import { getCurrentUserId, logError } from "@/lib/shared";
-import { validateSubscriptionAndUsage } from "@/lib/subscription";
 import { AdditionalAIContext, ChatMessage } from "@/types/ai";
-import { SubscriptionRequiredError } from "@/types/errors";
 import { convertMessagesToModelMessages } from "@/utils/ai/message-converter";
-import { Ratelimit } from "@upstash/ratelimit";
-import { kv } from "@vercel/kv";
 import { createUIMessageStream, createUIMessageStreamResponse, stepCountIs, streamText } from "ai";
-import { headers } from "next/headers";
 import { NextRequest } from "next/server";
-
-const ratelimit = new Ratelimit({
-  redis: kv,
-  limiter: Ratelimit.fixedWindow(5, "60s"),
-});
 
 export async function POST(req: NextRequest) {
   try {
-    const userId = await getCurrentUserId(req);
-    const headersList = await headers();
-
-    if (process.env.NODE_ENV !== "development") {
-      const ip = headersList.get("x-forwarded-for") ?? "anonymous";
-      const { success, limit, reset, remaining } = await ratelimit.limit(ip);
-
-      if (!success) {
-        return new Response("Rate limit exceeded. Please try again later.", {
-          status: 429,
-          headers: {
-            "X-RateLimit-Limit": limit.toString(),
-            "X-RateLimit-Remaining": remaining.toString(),
-            "X-RateLimit-Reset": reset.toString(),
-          },
-        });
-      }
-    }
-
-    const subscriptionCheck = await validateSubscriptionAndUsage(userId);
-
-    if (!subscriptionCheck.canProceed) {
-      throw new SubscriptionRequiredError(subscriptionCheck.error, {
-        requestsRemaining: subscriptionCheck.requestsRemaining,
-      });
-    }
-
     const { messages }: { messages: ChatMessage[] } = await req.json();
     const modelMessages = await convertMessagesToModelMessages(messages);
+
+    // Get optional Pollen API key from headers for "Bring Your Own Pollen"
+    const pollenApiKey = req.headers.get("X-Pollen-Api-Key");
+    const provider = pollenApiKey ? getProviderWithApiKey(pollenApiKey) : myProvider;
 
     const stream = createUIMessageStream<ChatMessage>({
       execute: ({ writer }) => {
         const context: AdditionalAIContext = { writer };
-        const model = myProvider.languageModel("base");
+        const model = provider.languageModel("base");
 
         const result = streamText({
           abortSignal: req.signal,
@@ -66,18 +31,6 @@ export async function POST(req: NextRequest) {
           stopWhen: stepCountIs(5),
           onError: (error) => {
             if (error instanceof Error) console.error(error);
-          },
-          onFinish: async (result) => {
-            const { totalUsage } = result;
-            try {
-              await recordAIUsage({
-                modelId: model.modelId,
-                promptTokens: totalUsage.inputTokens,
-                completionTokens: totalUsage.outputTokens,
-              });
-            } catch (error) {
-              logError(error as Error, { action: "recordAIUsage", totalUsage });
-            }
           },
           experimental_context: context,
         });

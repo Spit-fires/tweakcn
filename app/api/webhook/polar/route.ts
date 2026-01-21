@@ -1,6 +1,7 @@
 import { db } from "@/db";
 import { subscription } from "@/db/schema";
 import { Webhooks } from "@polar-sh/nextjs";
+import { NextRequest, NextResponse } from "next/server";
 
 function safeParseDate(value: string | Date | null | undefined): Date | null {
   if (!value) return null;
@@ -8,12 +9,13 @@ function safeParseDate(value: string | Date | null | undefined): Date | null {
   return new Date(value);
 }
 
-if (!process.env.POLAR_WEBHOOK_SECRET) {
-  throw new Error("POLAR_WEBHOOK_SECRET environment variable is required");
-}
+// Make webhook secret optional - only process webhooks if configured
+const webhookSecret = process.env.POLAR_WEBHOOK_SECRET;
 
-export const POST = Webhooks({
-  webhookSecret: process.env.POLAR_WEBHOOK_SECRET,
+// If no webhook secret is configured, return a handler that returns 501 Not Implemented
+export const POST = webhookSecret
+  ? Webhooks({
+      webhookSecret,
   onPayload: async ({ data, type }) => {
     if (
       type === "subscription.created" ||
@@ -97,4 +99,11 @@ export const POST = Webhooks({
       }
     }
   },
-});
+})
+  : async (_req: NextRequest) => {
+      console.warn("POLAR_WEBHOOK_SECRET not configured - webhook endpoint disabled");
+      return NextResponse.json(
+        { error: "POLAR_WEBHOOK_SECRET environment variable not configured" },
+        { status: 501 }
+      );
+    };
