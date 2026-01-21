@@ -1,6 +1,6 @@
 import { THEME_GENERATION_TOOLS } from "@/lib/ai/generate-theme/tools";
 import { GENERATE_THEME_SYSTEM } from "@/lib/ai/prompts";
-import { baseProviderOptions, myProvider } from "@/lib/ai/providers";
+import { baseProviderOptions, getProviderWithApiKey, myProvider } from "@/lib/ai/providers";
 import { handleError } from "@/lib/error-response";
 import { AdditionalAIContext, ChatMessage } from "@/types/ai";
 import { convertMessagesToModelMessages } from "@/utils/ai/message-converter";
@@ -12,10 +12,14 @@ export async function POST(req: NextRequest) {
     const { messages }: { messages: ChatMessage[] } = await req.json();
     const modelMessages = await convertMessagesToModelMessages(messages);
 
+    // Get optional Pollen API key from headers for "Bring Your Own Pollen"
+    const pollenApiKey = req.headers.get("X-Pollen-Api-Key");
+    const provider = pollenApiKey ? getProviderWithApiKey(pollenApiKey) : myProvider;
+
     const stream = createUIMessageStream<ChatMessage>({
       execute: ({ writer }) => {
         const context: AdditionalAIContext = { writer };
-        const model = myProvider.languageModel("base");
+        const model = provider.languageModel("base");
 
         const result = streamText({
           abortSignal: req.signal,

@@ -2,7 +2,6 @@
 
 import { useChatContext } from "@/hooks/use-chat-context";
 import { useAIThemeGenerationCore } from "@/hooks/use-ai-theme-generation-core";
-import { usePostLoginAction } from "@/hooks/use-post-login-action";
 import { toast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
 import { AIPromptData, ChatMessage } from "@/types/ai";
@@ -65,18 +64,6 @@ export function ChatInterface() {
     setEditingMessageIndex(null);
     generateThemeCore(promptData);
   };
-
-  usePostLoginAction("AI_GENERATE_FROM_CHAT_SUGGESTION", ({ promptData }) => {
-    handleGenerateFromSuggestion(promptData);
-  });
-
-  usePostLoginAction("AI_GENERATE_RETRY", ({ messageIndex }) => {
-    handleRetry(messageIndex);
-  });
-
-  usePostLoginAction("AI_GENERATE_EDIT", ({ messageIndex, promptData }) => {
-    handleEditSubmit(messageIndex, promptData);
-  });
 
   return (
     <section className="@container relative isolate z-1 mx-auto flex size-full max-w-[49rem] flex-1 flex-col justify-center">

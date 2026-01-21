@@ -3,8 +3,6 @@
 import { HorizontalScrollArea } from "@/components/horizontal-scroll-area";
 import { useChatContext } from "@/hooks/use-chat-context";
 import { useAIThemeGenerationCore } from "@/hooks/use-ai-theme-generation-core";
-import { useGuards } from "@/hooks/use-guards";
-import { usePostLoginAction } from "@/hooks/use-post-login-action";
 import { usePreferencesStore } from "@/store/preferences-store";
 import { AIPromptData } from "@/types/ai";
 import { useRouter } from "next/navigation";
@@ -16,25 +14,17 @@ export function AIChatHero() {
   const { startNewChat } = useChatContext();
   const { generateThemeCore, isGeneratingTheme, cancelThemeGeneration } =
     useAIThemeGenerationCore();
-  const { checkValidSession, checkValidSubscription } = useGuards();
   const router = useRouter();
 
   const { setChatSuggestionsOpen } = usePreferencesStore();
 
   const handleRedirectAndThemeGeneration = (promptData: AIPromptData) => {
-    if (!checkValidSession("signup", "AI_GENERATE_FROM_PAGE", { promptData })) return;
-    if (!checkValidSubscription()) return;
-
     startNewChat();
     setChatSuggestionsOpen(true);
 
     generateThemeCore(promptData);
     router.push("/editor/theme?tab=ai");
   };
-
-  usePostLoginAction("AI_GENERATE_FROM_PAGE", ({ promptData }) => {
-    handleRedirectAndThemeGeneration(promptData);
-  });
 
   return (
     <div className="relative isolate flex w-full flex-1">
